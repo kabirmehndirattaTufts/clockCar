@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Cardbot</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d1f23; --muted:#6b7280; --line:#e3e5e9;
+          --accent:#2563eb; --bad:#b42318; --good:#067647; --tag:220px; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  .nav{display:flex;gap:6px;margin:0 8px}
+  .nav a{padding:6px 12px;border:1px solid #ccc;border-radius:8px;text-decoration:none;color:#2456c8;background:#fff;font-size:14px}
+  .nav a.on{background:#2456c8;color:#fff;border-color:#2456c8}
+  header { position:sticky; top:0; z-index:2; background:var(--card); border-bottom:1px solid var(--line);
+           padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; }
+  header b { font-size:17px; margin-right:auto; }
+  .pill { font-size:13px; padding:3px 10px; border-radius:999px; border:1px solid var(--line); background:#fafafa; white-space:nowrap; }
+  .pill.good { color:var(--good); border-color:#a6e3c4; }
+  .pill.bad  { color:var(--bad);  border-color:#f3b8b2; }
+  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr); gap:14px;
+         padding:14px 14px calc(var(--tag) + 30px); max-width:1400px; margin:0 auto; }
+  body.notags main { padding-bottom:14px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .col { display:flex; flex-direction:column; gap:14px; min-width:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  h2 { font-size:15px; margin:0 0 10px; font-weight:600; }
+  h3 { font-size:13px; margin:14px 0 6px; font-weight:600; color:var(--muted); }
+  #cam { width:100%; aspect-ratio:4/3; background:#111; border-radius:8px; display:block; object-fit:contain; }
+  .sub { font-size:13px; color:var(--muted); margin-top:6px; }
+  .big { font-size:30px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:10px;
+           padding:9px 12px; cursor:pointer; touch-action:none; user-select:none; }
+  button:active, button.held, button.on { background:#e8efff; border-color:var(--accent); }
+  button.primary { background:#eef3ff; border-color:var(--accent); font-weight:600; }
+  .pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px);
+         gap:8px; justify-content:center; margin:10px 0; }
+  .pad button { font-size:24px; }
+  .stop { background:#fff1f0; border-color:#f3b8b2; color:var(--bad); font-weight:600; }
+  .slider { display:grid; grid-template-columns:100px 1fr 60px; gap:10px; align-items:center; font-size:14px; margin:6px 0; }
+  .slider output { text-align:right; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; }
+  input[type=number], input[type=text], select { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  input[type=number] { width:72px; }
+  .prog { margin-top:10px; }
+  .progbar { height:14px; border-radius:7px; background:rgba(128,128,128,.2); overflow:hidden; }
+  #progFill { height:100%; width:0; background:#2f6fde; transition:width .4s; }
+  table.model { width:100%; border-collapse:collapse; font-size:13px; margin-top:4px; }
+  table.model th, table.model td { padding:3px 6px; border-bottom:1px solid rgba(128,128,128,.25); text-align:right; }
+  table.model td:first-child, table.model th:first-child { text-align:left; }
+  .grid4 { display:grid; grid-template-columns:auto 80px auto 80px; gap:6px 10px; align-items:center; font-size:14px; }
+  .form { display:grid; grid-template-columns:110px 1fr; gap:8px 10px; align-items:center; font-size:14px; }
+  label.inline { font-size:14px; display:flex; align-items:center; gap:6px; }
+  pre { margin:0; font-size:12px; max-height:260px; overflow:auto; white-space:pre-wrap; color:#374151; }
+
+  /* reference tags pinned to the bottom corners of the screen */
+  .cornertag { position:fixed; bottom:8px; width:var(--tag); z-index:5; background:#fff;
+               padding:0; line-height:0; box-shadow:0 0 0 1px var(--line); }
+  .cornertag img { width:100%; height:auto; image-rendering:pixelated; display:block; }
+  #tagL { left:8px; }
+  #tagR { right:8px; }
+  #tagC { left:50%; transform:translateX(-50%); }
+  details summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--muted); margin-top:14px; }
+  button.big2 { padding:12px 14px; font-weight:600; }
+  body.notags .cornertag { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <b>Cardbot</b>
+  <nav class="nav"><a href="/" class="on">Drive &amp; tune</a><a href="/collect">Collect cards</a><a href="/cards">Review crops</a><a href="/detect">Detect</a><a href="/clocktest">Clock test</a><a href="#" title="the LLM clock page (start.py)" onclick="location.href=location.protocol+'//'+location.hostname+':5050/';return false">Clock chat ↗</a></nav>
+  <span id="pServer" class="pill bad">✕ server</span>
+  <span id="pSketch" class="pill">sketch ?</span>
+  <span id="pImu" class="pill">IMU ?</span>
+  <span id="pCam" class="pill">camera ?</span>
+  <span id="pTag" class="pill">tags ?</span>
+  <span id="pHome" class="pill">home: not set</span>
+  <span id="pTask" class="pill">task: idle</span>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Camera</h2>
+      <img id="cam" src="/stream" alt="live camera feed">
+      <div class="sub">Green crosshair = image center. Orange boxes = reference tags (IDs 1, 2, 0 left to right). "vs home" = true heading and distance measured from the tags.</div>
+    </section>
+    <section class="card">
+      <h2>Log</h2>
+      <pre id="log"></pre>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Drive (hold a button, or arrows / WASD, space = stop)</h2>
+      <div class="slider"><span>Speed</span><input id="speed" type="range" min="0" max="255" value="160"><output id="speedv">160</output></div>
+      <div class="pad">
+        <span></span><button data-dir="fwd" aria-label="forward">▲</button><span></span>
+        <button data-dir="left" aria-label="spin left">◀</button>
+        <button class="stop" id="stop" aria-label="stop">■</button>
+        <button data-dir="right" aria-label="spin right">▶</button>
+        <span></span><button data-dir="back" aria-label="backward">▼</button><span></span>
+      </div>
+      <div class="sub" id="duty">duty sent: FL 0 · RL 0 · FR 0 · RR 0</div>
+    </section>
+
+    <section class="card">
+      <h2>Turn calibration</h2>
+      <div class="row">
+        <button id="runall" class="primary big2">▶ Run all tests</button>
+        <button id="stopBatch" class="big2">■ Stop</button>
+      </div>
+      <div id="prog" class="prog" hidden>
+        <div class="progbar"><div id="progFill"></div></div>
+        <div class="sub" id="progText"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="setup">Setup only</button>
+        <button id="goHome">Go home</button>
+        <a href="/api/trials.csv"><button type="button">⤓ Download CSV</button></a>
+      </div>
+      <div class="sub">Face the car at the screen so it sees the tags along the bottom, then click Run all tests (about 5 min).
+        Setup (camera scale + home), then 24 learning turns: each one is a blind 360 (gyro + model, like the demo),
+        the tags measure where it really ended, the model updates, and the tags put the car back exactly on home.
+        Then 8 check turns with the model frozen. The model is saved to data/model.json and reloads on restart.</div>
+      <div class="sub" id="dpp">deg/px: --</div>
+
+      <details>
+        <summary>Manual batch (advanced)</summary>
+        <div class="form" style="margin-top:8px">
+          <span>Trials</span><input id="bN" type="number" min="1" max="50" value="6">
+          <span>Turn</span>
+          <select id="bDeg">
+            <option value="alt">360° alternating left / right</option>
+            <option value="360">360° left</option>
+            <option value="-360">360° right</option>
+            <option value="180">180° left</option>
+            <option value="90">90° left</option>
+          </select>
+          <span>Learn</span><label class="inline"><input type="checkbox" id="bLearn"> update the model during the batch</label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="runBatch">▶ Run batch</button>
+          <button id="setHome">Set home only</button>
+          <button id="fov">Calibrate FOV only</button>
+          <button id="resetModel">Reset model</button>
+        </div>
+      </details>
+
+      <h3>Reference tags</h3>
+      <div class="row">
+        <label class="inline"><input type="checkbox" id="showTags" checked> Show tags</label>
+        <label class="inline"><input type="checkbox" id="tag_on"> Detection</label>
+      </div>
+      <div class="slider"><span>Tag size</span><input id="tagSize" type="range" min="120" max="360" value="220"><output id="tagSizev">220</output></div>
+    </section>
+
+    <section class="card">
+      <h2>Heading and turn tuning</h2>
+      <div class="big" id="yaw">--.-°</div>
+      <div class="sub" id="gz">rate -- °/s · positive = turning left</div>
+      <div class="row" style="margin-top:10px">
+        <button data-turn="90">↺ 90°</button>
+        <button data-turn="-90">↻ 90°</button>
+        <button data-turn="180">⟲ 180°</button>
+        <button data-turn="360">⟲ 360°</button>
+        <button id="zero">Zero yaw</button>
+        <button id="calib">Recalibrate gyro</button>
+      </div>
+      <h3>Learned model (read only, updates live)</h3>
+      <table class="model">
+        <thead><tr><th></th><th>↺ left turns</th><th>↻ right turns</th></tr></thead>
+        <tbody>
+          <tr><td>Gyro scale (true / gyro)</td><td id="mL_scale">--</td><td id="mR_scale">--</td></tr>
+          <tr><td>Side balance (+ = reversing side stronger)</td><td id="mL_bal">--</td><td id="mR_bal">--</td></tr>
+          <tr><td>Coast lead (s)</td><td id="mL_lead">--</td><td id="mR_lead">--</td></tr>
+          <tr><td>Creep slope (%/unit) · creep at 0</td><td id="mL_slope">--</td><td id="mR_slope">--</td></tr>
+          <tr><td>Nudge: degrees per 100 ms</td><td id="mL_nudge">--</td><td id="mR_nudge">--</td></tr>
+          <tr><td>Turns learned from</td><td id="mL_turns">--</td><td id="mR_turns">--</td></tr>
+        </tbody>
+      </table>
+      <div class="sub" id="mDrive">straight pulse: --</div>
+      <h3>Turn settings</h3>
+      <div class="grid4">
+        <span>Cruise duty</span><input id="turn_max" type="number" step="5">
+        <span>Nudge duty</span><input id="nudge_duty" type="number" step="5">
+        <span>Blind tol °</span><input id="turn_tol" type="number" step="0.1">
+        <span>Gyro nudges</span><input id="nudge_tries" type="number" step="1">
+        <span>Tag tol °</span><input id="tag_tol" type="number" step="0.1">
+        <span>Dist tol %</span><input id="dist_tol" type="number" step="0.5">
+        <span>Side tol %</span><input id="side_tol" type="number" step="0.5">
+        <span>Finish pulses</span><input id="finish_steps" type="number" step="1">
+        <span>Dist duty</span><input id="dist_duty" type="number" step="5">
+        <span>Rev boost (straight)</span><input id="rev_boost" type="number" step="0.05">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="inline"><input type="checkbox" id="home_dist"> Tag finish fixes distance</label>
+        <label class="inline"><input type="checkbox" id="side_fix"> Tag finish fixes sideways (side-step)</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Speed tuning (straight driving)</h2>
+      <div class="slider"><span>Left trim</span><input id="trim_l" type="range" min="50" max="100" value="100"><output id="trim_lv">100%</output></div>
+      <div class="slider"><span>Right trim</span><input id="trim_r" type="range" min="50" max="100" value="100"><output id="trim_rv">100%</output></div>
+      <div class="slider"><span>Min duty</span><input id="min_duty" type="range" min="0" max="200" value="0"><output id="min_dutyv">0</output></div>
+      <div class="sub">Trim slows one side if the car drifts. Min duty lifts any nonzero command up to where the wheels actually start turning.</div>
+    </section>
+
+    <section class="card">
+      <h2>Per-wheel duty</h2>
+      <div class="slider"><span>Front-left</span><input class="wheel" data-i="0" type="range" min="-255" max="255" value="0"><output>0</output></div>
+      <div class="slider"><span>Rear-left</span><input class="wheel" data-i="1" type="range" min="-255" max="255" value="0"><output>0</output></div>
+      <div class="slider"><span>Front-right</span><input class="wheel" data-i="2" type="range" min="-255" max="255" value="0"><output>0</output></div>
+      <div class="slider"><span>Rear-right</span><input class="wheel" data-i="3" type="range" min="-255" max="255" value="0"><output>0</output></div>
+      <div class="row" style="margin-top:8px">
+        <button id="runWheels">▶ Run sliders</button>
+        <button id="zeroWheels">Zero all</button>
+        <label class="inline"><input type="checkbox" id="linkSides"> Link front + rear</label>
+      </div>
+      <div class="sub">While running, each wheel gets its slider value (positive = forward). Stop or space ends it.</div>
+    </section>
+  </div>
+</main>
+
+<div class="cornertag" id="tagL" title="AprilTag 36h11 ID 1"><img src="/tag.png?id=1&size=600" alt="AprilTag ID 1"></div>
+<div class="cornertag" id="tagC" title="AprilTag 36h11 ID 2"><img src="/tag.png?id=2&size=600" alt="AprilTag ID 2"></div>
+<div class="cornertag" id="tagR" title="AprilTag 36h11 ID 0"><img src="/tag.png?id=0&size=600" alt="AprilTag ID 0"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let lastLog = 0, settingsLoaded = false;
+const NUM_SETTINGS = ["turn_max", "nudge_duty", "turn_tol", "nudge_tries", "tag_tol", "dist_tol", "side_tol",
+                      "finish_steps", "dist_duty", "rev_boost"];
+const BOOL_SETTINGS = ["tag_on", "home_dist", "side_fix"];
+
+function log(m) {
+  $("log").textContent = `[${new Date().toLocaleTimeString()}] ${m}\n` + $("log").textContent;
+}
+function post(path, body = {}) {
+  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                       body: JSON.stringify(body) }).catch(() => null);
+}
+function pill(el, ok, text) { el.textContent = text; el.className = "pill " + (ok ? "good" : "bad"); }
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+// ---------- status polling ----------
+async function poll() {
+  try {
+    const s = await (await fetch(`/api/status?since=${lastLog}`)).json();
+    pill($("pServer"), true, "✓ server");
+    pill($("pSketch"), s.sketch_ok, s.sketch_ok ? "✓ sketch" : "✕ sketch not responding");
+    pill($("pImu"), s.imu_ok, s.imu_ok ? `✓ IMU (bus ${s.bus})` : "✕ IMU not found");
+    pill($("pCam"), s.cam_ok, s.cam_ok ? `✓ camera ${s.fps.toFixed(0)} fps` : "✕ " + s.cam);
+    if (!s.settings.tag_on) { $("pTag").textContent = "tags: off"; $("pTag").className = "pill"; }
+    else pill($("pTag"), s.tags.length > 0, s.tags.length ? `✓ tags ${s.tags.join(", ")}` : "✕ no tags");
+    if (!s.home_set) { $("pHome").textContent = "home: not set"; $("pHome").className = "pill"; }
+    else pill($("pHome"), s.home_head !== null,
+              s.home_head !== null
+                ? `vs home ${s.home_head >= 0 ? "+" : ""}${s.home_head}° · dist ${s.home_dist >= 0 ? "+" : ""}${s.home_dist}%`
+                  + (s.home_side === null ? "" : ` · side ${s.home_side >= 0 ? "+" : ""}${s.home_side}%`)
+                : "vs home: no tag");
+    $("pTask").textContent = "task: " + s.task + (s.progress ? ` · ${s.progress.done}/${s.progress.total}` : "");
+    showProgress(s.progress);
+    $("yaw").textContent = s.yaw.toFixed(1) + "°";
+    $("gz").textContent = `rate ${s.gz.toFixed(1)} °/s · positive = turning left`;
+    $("duty").textContent = `duty sent: FL ${s.duty[0]} · RL ${s.duty[1]} · FR ${s.duty[2]} · RR ${s.duty[3]}`;
+    $("dpp").textContent = `deg/px: ${s.settings.deg_per_px} (FOV ≈ ${Math.round(s.settings.deg_per_px * 640)}°)`;
+    showModel(s.model);
+    s.logs.forEach(log);
+    lastLog = s.last_log;
+    if (!settingsLoaded) { loadSettings(s.settings); settingsLoaded = true; }
+    else NUM_SETTINGS.forEach(k => { if (document.activeElement !== $(k)) $(k).value = s.settings[k]; });
+  } catch (e) {
+    pill($("pServer"), false, "✕ server");
+  }
+}
+setInterval(poll, 250);
+poll();
+
+$("cam").onerror = () => setTimeout(() => { $("cam").src = "/stream?" + Date.now(); }, 2000);
+
+// ---------- progress ----------
+function fmt(sec) { return sec >= 60 ? `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, "0")} s` : `${sec} s`; }
+function showProgress(p) {
+  $("prog").hidden = !p;
+  if (!p) return;
+  const pct = Math.round(100 * p.done / p.total);
+  $("progFill").style.width = pct + "%";
+  $("progText").textContent = `${pct}% · step ${p.done}/${p.total} · now: ${p.label} · ${fmt(p.elapsed)} elapsed`
+    + (p.eta !== null ? ` · about ${fmt(p.eta)} left` : "");
+}
+
+// ---------- learned model ----------
+function showModel(m) {
+  if (!m) return;
+  for (const d of ["L", "R"]) {
+    const x = m[d];
+    $(`m${d}_scale`).textContent = x.scale.toFixed(4);
+    $(`m${d}_bal`).textContent = (x.bal >= 0 ? "+" : "") + x.bal.toFixed(3);
+    $(`m${d}_lead`).textContent = x.lead.toFixed(3);
+    $(`m${d}_slope`).textContent = `${x.creep_slope.toFixed(1)} · ${x.creep_at_0 >= 0 ? "+" : ""}${x.creep_at_0.toFixed(1)}%`;
+    $(`m${d}_nudge`).textContent = x.nudge_deg_per_100ms.toFixed(2) + "°";
+    $(`m${d}_turns`).textContent = x.turns;
+  }
+  const dr = m.drive_pct_per_100ms;
+  $("mDrive").textContent = `straight pulse: forward ${dr.F.toFixed(1)}% / back ${dr.B.toFixed(1)}% of the distance per 100 ms`;
+}
+
+// ---------- settings ----------
+function loadSettings(st) {
+  $("trim_l").value = Math.round(st.trim_l * 100); $("trim_lv").textContent = $("trim_l").value + "%";
+  $("trim_r").value = Math.round(st.trim_r * 100); $("trim_rv").textContent = $("trim_r").value + "%";
+  $("min_duty").value = st.min_duty; $("min_dutyv").textContent = st.min_duty;
+  NUM_SETTINGS.forEach(k => { $(k).value = st[k]; });
+  BOOL_SETTINGS.forEach(k => { $(k).checked = st[k]; });
+}
+["trim_l", "trim_r"].forEach(id => $(id).addEventListener("input", () => {
+  $(id + "v").textContent = $(id).value + "%";
+  post("/api/settings", { [id]: $(id).value / 100 });
+}));
+$("min_duty").addEventListener("input", () => {
+  $("min_dutyv").textContent = $("min_duty").value;
+  post("/api/settings", { min_duty: +$("min_duty").value });
+});
+NUM_SETTINGS.forEach(id => $(id).addEventListener("change", () => {
+  post("/api/settings", { [id]: +$(id).value });
+  log(`${id} = ${$(id).value}`);
+}));
+BOOL_SETTINGS.forEach(k => $(k).addEventListener("change", () => post("/api/settings", { [k]: $(k).checked })));
+
+// ---------- corner tags ----------
+function applyTagSize(v) {
+  document.documentElement.style.setProperty("--tag", v + "px");
+  $("tagSize").value = v; $("tagSizev").textContent = v;
+}
+applyTagSize(+(recall("tagSize") || 220));
+$("tagSize").addEventListener("input", () => { applyTagSize(+$("tagSize").value); store("tagSize", $("tagSize").value); });
+function applyShow(on) { document.body.classList.toggle("notags", !on); $("showTags").checked = on; }
+applyShow(recall("showTags") !== "0");
+$("showTags").addEventListener("change", () => { applyShow($("showTags").checked); store("showTags", $("showTags").checked ? "1" : "0"); });
+
+// ---------- trials ----------
+$("setup").onclick = () => post("/api/setup");
+$("runall").onclick = () => post("/api/runall");
+$("setHome").onclick = () => post("/api/home", { action: "set" });
+$("goHome").onclick = () => post("/api/home", { action: "go" });
+$("fov").onclick = () => post("/api/fov");
+$("runBatch").onclick = () => {
+  const d = $("bDeg").value;
+  post("/api/batch", {
+    n: +$("bN").value,
+    deg: d === "alt" ? 360 : +d,
+    alternate: d === "alt",
+    learn: $("bLearn").checked,
+  });
+};
+$("resetModel").onclick = () => { if (confirm("Reset the learned model to its starting values?")) post("/api/model/reset"); };
+$("stopBatch").onclick = () => stopEverything();
+
+// ---------- drive (hold) ----------
+const speed = $("speed");
+speed.oninput = () => { $("speedv").textContent = speed.value; };
+const DIRS = { fwd:[1,1], back:[-1,-1], left:[-1,1], right:[1,-1] };
+let driveTimer = null, heldBtn = null, wheelTimer = null;
+
+function startDrive(dir, btn) {
+  stopEverything(false);
+  const send = () => { const s = +speed.value, [l, r] = DIRS[dir]; post("/api/drive", { l: l * s, r: r * s }); };
+  send();
+  driveTimer = setInterval(send, 150);
+  heldBtn = btn;
+  if (btn) btn.classList.add("held");
+}
+
+function stopEverything(sendStop = true) {
+  if (driveTimer) { clearInterval(driveTimer); driveTimer = null; }
+  if (heldBtn) { heldBtn.classList.remove("held"); heldBtn = null; }
+  if (wheelTimer) {
+    clearInterval(wheelTimer); wheelTimer = null;
+    $("runWheels").classList.remove("on");
+    $("runWheels").textContent = "▶ Run sliders";
+  }
+  if (sendStop) post("/api/stop");
+}
+
+document.querySelectorAll("[data-dir]").forEach(b => {
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); startDrive(b.dataset.dir, b); });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev =>
+    b.addEventListener(ev, () => { if (heldBtn === b) stopEverything(); }));
+});
+$("stop").addEventListener("click", () => stopEverything());
+
+const KEYS = { ArrowUp:"fwd", w:"fwd", ArrowDown:"back", s:"back", ArrowLeft:"left", a:"left", ArrowRight:"right", d:"right" };
+let keyDir = null;
+document.addEventListener("keydown", e => {
+  const tag = e.target.tagName;
+  if (tag === "INPUT" && (e.target.type === "number" || e.target.type === "text")) return;
+  if (tag === "SELECT") return;
+  if (e.key === " ") { e.preventDefault(); keyDir = null; stopEverything(); return; }
+  const dir = KEYS[e.key];
+  if (!dir || e.repeat) return;
+  e.preventDefault(); keyDir = dir;
+  startDrive(dir, document.querySelector(`[data-dir=${dir}]`));
+});
+document.addEventListener("keyup", e => { if (KEYS[e.key] && KEYS[e.key] === keyDir) { keyDir = null; stopEverything(); } });
+window.addEventListener("blur", () => { if (driveTimer || wheelTimer) stopEverything(); });
+
+// ---------- per-wheel duty ----------
+const wheels = [...document.querySelectorAll(".wheel")];
+function setWheel(i, v) { wheels[i].value = v; wheels[i].nextElementSibling.textContent = v; }
+wheels.forEach(w => w.addEventListener("input", () => {
+  const i = +w.dataset.i, v = +w.value;
+  setWheel(i, v);
+  if ($("linkSides").checked) setWheel(i ^ 1, v);   // 0<->1 (left pair), 2<->3 (right pair)
+}));
+$("runWheels").onclick = () => {
+  if (wheelTimer) { stopEverything(); return; }
+  stopEverything(false);
+  const send = () => post("/api/four", { fl:+wheels[0].value, rl:+wheels[1].value, fr:+wheels[2].value, rr:+wheels[3].value });
+  send();
+  wheelTimer = setInterval(send, 150);
+  $("runWheels").classList.add("on");
+  $("runWheels").textContent = "■ Stop sliders";
+};
+$("zeroWheels").onclick = () => wheels.forEach((_, i) => setWheel(i, 0));
+
+// ---------- heading ----------
+document.querySelectorAll("[data-turn]").forEach(b => b.onclick = () => post("/api/turn", { deg: +b.dataset.turn }));
+$("zero").onclick = () => post("/api/zero");
+$("calib").onclick = () => post("/api/calibrate");
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Laptop: training the card network, Grad-CAM, the model comparison and the MQTT test clients
+torch
+numpy
+opencv-python
+requests
+paho-mqtt
+matplotlib

@@ -1,0 +1,7 @@
+# UNO Q (Linux side): the car server, the brain, the web page
+flask
+requests
+paho-mqtt
+numpy
+opencv-python-headless
+msgpack
